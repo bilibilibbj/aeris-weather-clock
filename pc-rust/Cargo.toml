@@ -1,0 +1,50 @@
+[package]
+name = "aeris-monitor"
+version = "3.0.0"
+edition = "2024"
+description = "AERIS 天气时钟 · 电脑端监控与壁纸工具（Rust / Fluent 2）"
+
+[dependencies]
+arboard = "3.7.0"
+btleplug = "0.13.5"
+chrono = "0.4.46"
+egui = "0.38.0"
+eframe = { version = "0.38.0", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+] }
+futures = "0.3.34"
+image = { version = "0.25.10", default-features = false, features = [
+    "jpeg",
+    "png",
+    "bmp",
+    "webp",
+] }
+rfd = "0.18.0"
+serialport = "4.7"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sysinfo = { version = "0.40.5", features = ["disk", "network"] }
+tokio = { version = "1.54.2", features = [
+    "rt-multi-thread",
+    "macros",
+    "sync",
+    "time",
+] }
+tray-icon = "0.28.0"
+uuid = "1.29.3"
+windows = { version = "0.62.0", features = [
+    "Win32_Foundation",
+    "Win32_System_Performance",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+winreg = "0.56.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

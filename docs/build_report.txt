@@ -1,0 +1,87 @@
+AERIS Weather Clock - build report
+==================================
+
+Build date      : 2026-11-26
+Version         : 2.5.0
+                  天气（实况/预警/逐小时/15 日/环境/生活指数）
+                  + IP 自动定位
+                  + 桌面外壳（控制中心 / 应用中心 / 设置）
+                  + BLE 硬件监控（含 PC 端 hwmon.exe）
+                  + 自定义壁纸（5 静态预设 + 4 动态预设 + 电脑 BLE 传图/传 MP4）
+                  + 屏幕截图（电脑端 --shot / GUI 按钮，BLE 通知回传）
+Toolchain       : Arduino CLI 1.5.1（Arduino IDE 2.3.10 内置）
+Board package   : esp32 by Espressif Systems 3.3.11
+Target          : ESP32-S3-N16R8, 16 MB flash, 8 MB OPI PSRAM
+FQBN            : esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,
+                  PartitionScheme=custom,CDCOnBoot=cdc,FlashMode=qio,
+                  CPUFreq=240
+Libraries       : GFX Library for Arduino 1.6.7
+                  lvgl 8.4.0
+                  ArduinoJson 7.4.3
+                  BLE（Arduino-ESP32 内置 NimBLE）
+Partition table : partitions.csv (4 MB app x2, 8 MB SPIFFS)
+
+Result
+------
+Sketch uses 2,183,967 bytes (13%) of program storage space.
+Maximum is 16,777,216 bytes.
+Global variables use 82,208 bytes (25%) of dynamic memory,
+leaving 245,472 bytes for local variables. Maximum is 327,680 bytes.
+
+内存结构
+--------
+LVGL 的 384KB 内存池从 PSRAM 分配（LV_MEM_POOL_ALLOC(ps_malloc)），
+内部 RAM 静态占用 24%，空闲堆约 198KB（BLE 连接期间约 99KB）。
+启动日志：[ui] 6 pages, lvgl mem free=... / [stat] heap=... lvfree=...
+
+PC 端
+-----
+pc/aeris_gui.py   图形界面（tkinter）+ 命令行（psutil + bleak + pillow）
+pc/hwmon_ble.py   CLI 采集 / 传图逻辑
+pc/dist/AERIS-Monitor.exe  PyInstaller 单文件 70.4MB（GUI+CLI，含 Pillow/ffmpeg）
+pc/install.bat / build_exe.bat / requirements.txt
+
+Hardware verified on 2026-11-26 (ESP32-S3-N16R8 + 2.8" ILI9341 + XPT2046)
+--------------------------------------------------------------------------
+串口实证（UART0 [stat] / [geo] / [cmd] / [hw]）：
+  * IP 定位：ip-api 返回「海口市」，坐标/时区存 NVS，天气随之更新
+  * 天气解析：days=15 hours=24 life=8，日出日落/紫外线/降水/阵风与 API 一致
+  * 预警链路自测：注入 红/橙/蓝 三种等级，排序与「等 N 条」截断正确
+  * 外壳页面：应用中心 / 设置 / 硬件监控 / 关于 / 控制中心
+    逐个用 UART 命令打开，无崩溃；WiFi 扫描与键盘浮层创建正常
+  * BLE 硬件监控全链路：
+      PC: [+]/找到 AERIS-Clock 30:30:F9:69:8B:81 → 已连接 → 每秒推送
+      板: [hw] ok=1 cpu=8.7 gpu=11.0 ram=55.0 disk=93.0 up=0.00 down=0.00
+      打包后的 hwmon.exe 同样连接成功，数据与 PC 控制台一致
+  * UI 精简：去掉接线/占位等说明文字，只保留必要信息与状态
+  * 应用中心点击问题：根因是图标子对象默认 CLICKABLE 且无 EVENT_BUBBLE，
+    吞掉了卡片点击；已清除该标志并加防抖，实测图标区域可正常点击
+  * 壁纸：5 个预设生效；PC 传图 153,600 字节 25 秒传完并回读校验通过
+    （[wall] kind=5 custom=1 rx=2 153600/153600），打包后的 hwmon.exe 同样通过
+  * BLE 广播守护：PC 异常断开后设备能自动恢复广播（实测）
+  * 屏幕截图：flush 回调抓屏 + RLE 编码 + BLE 通知推送；实测 320x240 整屏 104KB 约 19 秒，
+    GUI 与命令行均验证通过（pc/screenshots/aeris_*.png）；截图同时写入 Windows 剪贴板（CF_DIB）
+  * WiFi 扫不出列表：天气任务在热点不可达时不停 disconnect/begin，WiFi 驱动卡在异常态，
+    esp_wifi_scan_start 直接返回 ESP_ERR_WIFI_STATE（scan 返回 -2）。
+    修复：扫描前暂停天气状态机 + 硬复位射频（disconnect(true) -> WIFI_OFF -> STA），
+    失败自动重试最多 4 次、15s 超时给提示。实测 [wifi] scan done raw=13 kept=4。
+  * 动态壁纸黑屏问题：接收累加与播放共用了同一块 PSRAM，上传时被播放线程覆盖，
+    flash 里写成擦除态 0xFF，展开后整屏暗色。已改为独立接收缓冲 + 上传时暂停播放 +
+    每帧写后抽检；修复后第 120 行采样 F800 07E0 07E0 FFE0 06BF 001F F81F F81F，显示正常
+  * 动态壁纸：程序化预设 10fps 稳定（帧计数持续递增，堆/LVGL 池无增长）；
+    MP4 -> AWF 转换并上传实测通过（8 帧 8fps 614,400 字节 95 秒，
+    设备 kind=14 播放中；打包 exe 同样通过）
+
+Offline checks that passed
+--------------------------
+  * tools/check_glyphs.py: 所有源码汉字都在 src/fonts/ui_18.c（GB2312 一级）
+  * SHT31 CRC8 与数据手册向量一致：0xBE 0xEF -> 0x92
+  * Open-Meteo 请求（current + hourly 24h + daily 15d）HTTP 200，字段逐项核对
+  * ip-api 请求（lang=zh-CN）返回 status=success / lat / lon / timezone / offset
+
+尚未验证 / 后续
+---------------
+  * 触摸手势的实际手感（顶部下拉、左缘右滑）——需要上机试
+  * 设置页键盘输入密码后真正连上新 WiFi
+  * 亮度 PWM：需要把背光 LED 从 3V3 改接 GPIO14
+  * 音频：板上暂无发声硬件，音量/音乐先做 UI 占位

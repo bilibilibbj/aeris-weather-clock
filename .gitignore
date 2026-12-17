@@ -1,0 +1,27 @@
+# ===== 构建产物 =====
+.arduino-build/
+.arduino-build-test/
+.pio/
+build/
+*.log
+
+# ===== 本机配置（含 WiFi 密码，勿入库）=====
+config.h
+
+# ===== 文档里的临时二进制 =====
+docs/*.bin
+
+# ===== Python 端 =====
+pc/__pycache__/
+pc/dist/
+pc/screenshots/
+pc/*.lnk
+
+# ===== Rust 端 =====
+pc-rust/target/
+pc-rust/AERIS-Monitor.exe
+pc-rust/*.log
+
+# ===== 系统 =====
+.DS_Store
+Thumbs.db
